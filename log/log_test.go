@@ -160,3 +160,60 @@ func ExampleStart_log() {
 	l.WithError(errors.New("WithError error")).Log()
 	//Output:
 }
+
+func TestGormLoggerPrint(t *testing.T) {
+	dbErr := errors.New(`pq: relation "users" does not exist`)
+
+	cases := []struct {
+		name     string
+		values   []interface{}
+		expected string
+	}{
+		{
+			name:     "error in detailed log mode",
+			values:   []interface{}{"log", "app.go:12", dbErr},
+			expected: `level error type log source app.go:12 msg pq: relation "users" does not exist` + "\n",
+		},
+		{
+			name:     "error in default log mode",
+			values:   []interface{}{"error", "app.go:12", dbErr},
+			expected: `level error type error source app.go:12 msg pq: relation "users" does not exist` + "\n",
+		},
+		{
+			name:     "single log message",
+			values:   []interface{}{"log", "app.go:12", "registering callbacks"},
+			expected: "level info type log source app.go:12 msg registering callbacks\n",
+		},
+		{
+			name:     "multiple log values",
+			values:   []interface{}{"log", "app.go:12", "a", 1},
+			expected: "level info type log source app.go:12 msg [a 1]\n",
+		},
+		{
+			name:     "sql",
+			values:   []interface{}{"sql", "app.go:12", 2 * time.Millisecond, "SELECT 1", []interface{}{}, int64(1)},
+			expected: "level debug type sql source app.go:12 query_us 2000 query SELECT 1 rows_affected 1\n",
+		},
+		{
+			name:     "unknown shape",
+			values:   []interface{}{"hello"},
+			expected: "level info msg [hello]\n",
+		},
+	}
+
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			output := bytes.NewBuffer(nil)
+			l := log.Logger{klog.LoggerFunc(func(keyvals ...interface{}) error {
+				fmt.Fprintln(output, keyvals...)
+				return nil
+			})}
+
+			log.GormLogger{l}.Print(c.values...)
+
+			if got := output.String(); got != c.expected {
+				t.Errorf("got %q, want %q", got, c.expected)
+			}
+		})
+	}
+}
