@@ -15,7 +15,8 @@ const queryValueMask = "MASK"
 // Everything else, including empty values, is returned as received.
 func maskQuery(rawQuery string) string {
 	keys := config.Load().(*Config).SensitiveQueryKeys
-	if len(keys) == 0 {
+	// Most requests carry no query: return before strings.Split allocates for it.
+	if len(keys) == 0 || rawQuery == "" {
 		return rawQuery
 	}
 
