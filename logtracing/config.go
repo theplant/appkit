@@ -1,6 +1,7 @@
 package logtracing
 
 import (
+	"slices"
 	"sync"
 	"sync/atomic"
 )
@@ -13,6 +14,19 @@ type Config struct {
 	// TailSampler, if set, is consulted when a span ends and can mark a
 	// sampled span as unsampled. nil keeps the head sampling decision.
 	TailSampler TailSampler
+
+	// SensitiveQueryKeys names query parameters.
+	// Their values are masked in the HTTP server span:
+	// http.query_string from HTTPServerKVs, and path from server.LogRequest.
+	// A parameter name is unescaped before it is compared,
+	// so write each key unescaped: "api key", not "api%20key".
+	// Empty, the default, records the query as received.
+	// Once a key is named,
+	// the value of a parameter whose name does not unescape is masked too,
+	// since it cannot be told apart from a sensitive one.
+	// A non-nil slice replaces the list applied earlier, it does not add to it:
+	// name every key in one ApplyConfig, and pass an empty slice to clear the list.
+	SensitiveQueryKeys []string
 }
 
 var configWriteMu sync.Mutex
@@ -30,6 +44,9 @@ func ApplyConfig(cfg Config) {
 	}
 	if cfg.TailSampler != nil {
 		c.TailSampler = cfg.TailSampler
+	}
+	if cfg.SensitiveQueryKeys != nil {
+		c.SensitiveQueryKeys = slices.Clone(cfg.SensitiveQueryKeys)
 	}
 	config.Store(&c)
 }

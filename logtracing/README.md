@@ -125,6 +125,7 @@ For the server requests:
 - `span.type`: `http`
 - `span.role`: `server`
 - `http.path`: the request path
+- `http.query_string`: the request raw query, see [Masking sensitive query values](#masking-sensitive-query-values)
 - `http.method`: the request method
 - `http.user_agent`: the request user agent
 - `http.client_ip`: the request client IP
@@ -153,6 +154,30 @@ logtracing.ApplyConfig(logtracing.Config{
 ```
 
 Spans dropped by the tail sampler are treated like head-unsampled spans: they are still logged, without `span.is_sampled`, and are not exported.
+
+## Masking sensitive query values
+
+A credential that travels in the query string is logged with the request. To mask it, name its parameter in `SensitiveQueryKeys`:
+
+```Go
+logtracing.ApplyConfig(logtracing.Config{
+	SensitiveQueryKeys: []string{"token"},
+})
+```
+
+A request to `/callback?token=abc123&page=2` is then recorded as:
+
+| Key | Value |
+| --- | --- |
+| `http.query_string` | `token=MASK&page=2` |
+| `path`, logged by `server.LogRequest` | `/callback?token=MASK&page=2` |
+
+- The list is empty by default: nothing is masked until a service names its keys.
+- Names are matched exactly and are case-sensitive.
+- A parameter name is URL-decoded before it is compared, so write each key decoded: `api key` masks both `api%20key=…` and `api+key=…`, while `api%20key` would not.
+- A parameter whose name cannot be decoded is masked as well, because it cannot be told apart from a sensitive one: `tok%zzen=abc123` is recorded as `tok%zzen=MASK`. This applies only once a key is named.
+- Each `ApplyConfig` that sets `SensitiveQueryKeys` replaces the list applied earlier, it does not add to it: name every key in one call.
+- The handler still receives the real value.
 
 ## Export span data
 

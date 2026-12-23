@@ -48,7 +48,7 @@ func LogRequest(h http.Handler) http.Handler {
 		// NOTE for compatibility
 		span.AppendKVs(
 			"context", "http",
-			"path", r.RequestURI,
+			"path", logtracing.MaskRequestURI(r.RequestURI),
 			"method", r.Method,
 			"client_ip", clientIP(r),
 		)

@@ -1,13 +1,17 @@
 package server
 
 import (
+	"bytes"
 	"crypto/rand"
 	"encoding/hex"
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
+	kitlog "github.com/go-kit/kit/log"
 	"github.com/theplant/appkit/contexts"
 	"github.com/theplant/appkit/log"
 	"github.com/theplant/appkit/logtracing"
@@ -96,5 +100,44 @@ func TestLogRequestPanicIsVisibleToTailSampler(t *testing.T) {
 
 	if !sawPanic {
 		t.Fatal("the panic must be recorded before span.End so a tail sampler can keep panicking requests")
+	}
+}
+
+func TestLogRequestMasksSensitiveQueryKeys(t *testing.T) {
+	logtracing.ApplyConfig(logtracing.Config{SensitiveQueryKeys: []string{"token"}})
+	t.Cleanup(func() {
+		logtracing.ApplyConfig(logtracing.Config{SensitiveQueryKeys: []string{}})
+	})
+
+	var out bytes.Buffer
+	logger := log.Logger{Logger: kitlog.NewJSONLogger(&out)}
+
+	req := httptest.NewRequest("GET", "/test?token=secret&name=w", nil)
+	var handlerToken string
+	h := Compose(
+		LogRequest,
+		log.WithLogger(logger),
+		contexts.WithHTTPStatus,
+	)(http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
+		handlerToken = r.URL.Query().Get("token")
+	}))
+	h.ServeHTTP(httptest.NewRecorder(), req)
+
+	if handlerToken != "secret" {
+		t.Fatalf("the handler must still read the real value, got %q", handlerToken)
+	}
+
+	var logged map[string]interface{}
+	if err := json.Unmarshal(out.Bytes(), &logged); err != nil {
+		t.Fatalf("unexpected log output %q: %s", out.String(), err)
+	}
+	if got, want := logged["path"], "/test?token=MASK&name=w"; got != want {
+		t.Errorf("path = %q, want %q", got, want)
+	}
+	if got, want := logged["http.query_string"], "token=MASK&name=w"; got != want {
+		t.Errorf("http.query_string = %q, want %q", got, want)
+	}
+	if strings.Contains(out.String(), "secret") {
+		t.Errorf("the log line still holds the value: %s", out.String())
 	}
 }
