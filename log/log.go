@@ -155,8 +155,9 @@ func (l GormLogger) Print(values ...interface{}) {
 			}
 			sqlLog(log, dur, sql, rowsAffected)
 			return
-		} else if level == "log" {
-			logLog(log, values[2:])
+		} else if level == "log" || level == "error" {
+			// gorm reports errors as "error" instead of "log" outside detailed log mode
+			logLog(log, values[2:]...)
 		}
 	} else {
 		l.Info().Log("msg", fmt.Sprintf("%+v", values))
@@ -181,6 +182,7 @@ func logLog(l Logger, values ...interface{}) {
 	if len(values) == 1 {
 		if err, ok := values[0].(error); ok {
 			l.Error().Log("msg", err)
+			return
 		} else {
 			msg = fmt.Sprintf("%+v", values[0])
 		}
