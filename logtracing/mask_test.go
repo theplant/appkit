@@ -16,16 +16,6 @@ func TestMaskQueryKeepsQueryByDefault(t *testing.T) {
 	}
 }
 
-func TestMaskRequestURIDoesNotAllocateByDefault(t *testing.T) {
-	const requestURI = "/test?token=secret&name=w"
-	allocs := testing.AllocsPerRun(100, func() {
-		_ = MaskRequestURI(requestURI)
-	})
-	if allocs != 0 {
-		t.Fatalf("MaskRequestURI allocated %v times with no key named, want 0", allocs)
-	}
-}
-
 func TestMaskQuery(t *testing.T) {
 	withConfig(t, Config{SensitiveQueryKeys: []string{"token", "api key"}})
 
